@@ -472,4 +472,52 @@ describe('handleCancelEventConfirmButton', () => {
     expect(thread.delete).toHaveBeenCalledTimes(1);
     expect(getEventById(db, event.id).cleaned_at).not.toBeNull();
   });
+
+  // A permission error (or any failure that isn't "already gone") deleting
+  // the announcement must not leave the event looking "active" forever —
+  // the creator already confirmed an irreversible cancellation and the
+  // thread has already been told it's cancelled, so the DB must end up
+  // consistent with that regardless of what Discord's API does next.
+  test('still marks the event cleaned when deleting the announcement message fails for a reason other than already-gone', async () => {
+    const db = initDb(':memory:');
+    const event = makeEvent(db);
+    updateEventThreadId(db, event.id, 'thread-1');
+
+    const forbidden = Object.assign(new Error('Missing Permissions'), { code: 50013 });
+    const channel = { messages: { fetch: jest.fn(async () => { throw forbidden; }) } };
+    const thread = { send: jest.fn(async () => {}), delete: jest.fn(async () => {}) };
+    const interaction = makeCancelInteraction(event.id, { 'channel-1': channel, 'thread-1': thread });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(handleCancelEventConfirmButton(interaction, db)).resolves.not.toThrow();
+
+    expect(thread.delete).toHaveBeenCalledTimes(1);
+    expect(getEventById(db, event.id).cleaned_at).not.toBeNull();
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: '揪團已取消', components: [] });
+
+    console.error.mockRestore();
+  });
+
+  // Same guarantee, but the failure is notifying the thread rather than
+  // deleting something — the cancellation must still land in the DB.
+  test('still marks the event cleaned when notifying the thread of cancellation fails', async () => {
+    const db = initDb(':memory:');
+    const event = makeEvent(db);
+    updateEventThreadId(db, event.id, 'thread-1');
+
+    const message = { delete: jest.fn(async () => {}) };
+    const channel = { messages: { fetch: jest.fn(async () => message) } };
+    const forbidden = Object.assign(new Error('Missing Permissions'), { code: 50013 });
+    const thread = { send: jest.fn(async () => { throw forbidden; }), delete: jest.fn(async () => {}) };
+    const interaction = makeCancelInteraction(event.id, { 'channel-1': channel, 'thread-1': thread });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(handleCancelEventConfirmButton(interaction, db)).resolves.not.toThrow();
+
+    expect(message.delete).toHaveBeenCalledTimes(1);
+    expect(getEventById(db, event.id).cleaned_at).not.toBeNull();
+    expect(interaction.editReply).toHaveBeenCalledWith({ content: '揪團已取消', components: [] });
+
+    console.error.mockRestore();
+  });
 });

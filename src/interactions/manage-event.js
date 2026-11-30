@@ -206,6 +206,19 @@ async function notifyThreadOfCancellation(client, event, signups) {
   }
 }
 
+// The creator already confirmed an irreversible cancellation, so from here
+// on the event must end up marked cleaned no matter what Discord's API
+// does — a permission error or outage notifying/deleting shouldn't leave
+// it looking "active" (and showing up in /list) forever. Each step logs
+// and moves on instead of aborting the rest.
+async function logAndContinue(action, label, eventId) {
+  try {
+    await action();
+  } catch (error) {
+    console.error(`Failed to ${label} while cancelling event ${eventId}:`, error);
+  }
+}
+
 async function handleCancelEventConfirmButton(interaction, db) {
   const eventId = Number.parseInt(interaction.customId.split(':')[1], 10);
 
@@ -218,19 +231,27 @@ async function handleCancelEventConfirmButton(interaction, db) {
   if (!event) return;
 
   const signups = getSignups(db, event.id);
-  await notifyThreadOfCancellation(interaction.client, event, signups);
+  await logAndContinue(
+    () => notifyThreadOfCancellation(interaction.client, event, signups),
+    'notify the thread of cancellation',
+    event.id,
+  );
 
-  await deleteIfPresent(async () => {
-    const channel = await interaction.client.channels.fetch(event.channel_id);
-    const message = await channel.messages.fetch(event.message_id);
-    await message.delete();
-  });
+  await logAndContinue(async () => {
+    await deleteIfPresent(async () => {
+      const channel = await interaction.client.channels.fetch(event.channel_id);
+      const message = await channel.messages.fetch(event.message_id);
+      await message.delete();
+    });
+  }, 'delete the announcement message', event.id);
 
   if (event.thread_id) {
-    await deleteIfPresent(async () => {
-      const thread = await interaction.client.channels.fetch(event.thread_id);
-      await thread.delete();
-    });
+    await logAndContinue(async () => {
+      await deleteIfPresent(async () => {
+        const thread = await interaction.client.channels.fetch(event.thread_id);
+        await thread.delete();
+      });
+    }, 'delete the thread', event.id);
   }
 
   const cancelledAt = new Date().toISOString();
