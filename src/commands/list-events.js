@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getActiveEventsWithSignupCounts } = require('../db/db');
+const { resolveEventStartDateTime } = require('../reminders');
 
 const data = new SlashCommandBuilder()
   .setName('list')
@@ -14,8 +15,14 @@ function buildEventLine(event, signupCount) {
   return `**${event.title}（${event.session}場）** ${event.start_time}｜${signupCount}/${event.capacity}｜開團主：<@${event.creator_id}>｜<#${event.thread_id}>`;
 }
 
-async function execute(interaction, db) {
-  const events = getActiveEventsWithSignupCounts(db, interaction.guildId);
+// The cleanup job doesn't remove an event (or mark it cleaned_at) until
+// CLEANUP_DELAY_MS after it starts, so "cleaned_at IS NULL" alone still
+// includes events that have already started — those read as already-over
+// to anyone looking for groups that are still forming, so they're filtered
+// out here by start_time instead.
+async function execute(interaction, db, now = new Date()) {
+  const events = getActiveEventsWithSignupCounts(db, interaction.guildId)
+    .filter((event) => resolveEventStartDateTime(event).getTime() > now.getTime());
 
   if (events.length === 0) {
     await interaction.reply({ content: '目前沒有進行中的揪團', ephemeral: true });

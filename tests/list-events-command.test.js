@@ -15,6 +15,11 @@ function makeEvent(db, overrides = {}) {
   });
 }
 
+// Before every event's default '7/12 20:00' startTime, so tests that aren't
+// specifically about the start-time filter keep seeing their events as
+// upcoming regardless of the real wall-clock date the suite runs on.
+const BEFORE_EVENT_START = new Date('2026-07-12T19:00:00+08:00');
+
 describe('list-events command', () => {
   test('command name is list', () => {
     expect(data.name).toBe('list');
@@ -36,7 +41,7 @@ describe('list-events command', () => {
     addSignup(db, event, { userId: 'user-1', displayName: 'Alice', className: '戰士', level: '70', gameId: 'a#1' });
     const interaction = { guildId: 'guild-1', reply: jest.fn(async () => {}) };
 
-    await execute(interaction, db);
+    await execute(interaction, db, BEFORE_EVENT_START);
 
     const payload = interaction.reply.mock.calls[0][0];
     expect(payload.ephemeral).toBe(true);
@@ -56,7 +61,7 @@ describe('list-events command', () => {
     updateEventThreadId(db, second.id, 'thread-2');
     const interaction = { guildId: 'guild-1', reply: jest.fn(async () => {}) };
 
-    await execute(interaction, db);
+    await execute(interaction, db, BEFORE_EVENT_START);
 
     const description = interaction.reply.mock.calls[0][0].embeds[0].data.description;
     const lines = description.split('\n');
@@ -75,6 +80,35 @@ describe('list-events command', () => {
     await execute(interaction, db);
 
     expect(interaction.reply).toHaveBeenCalledWith({ content: '目前沒有進行中的揪團', ephemeral: true });
+  });
+
+  // Cleanup only deletes the thread/message (and marks cleaned_at) up to
+  // CLEANUP_DELAY_MS after start_time — until then the event is still
+  // "active" in the DB sense, but it has already started, so it shouldn't
+  // be listed among the groups still forming/open.
+  test('excludes events whose start time has already passed, even before the cleanup job removes them', async () => {
+    const db = initDb(':memory:');
+    const pastEvent = makeEvent(db, { messageId: 'message-1', startTime: '7/12 20:00' });
+    updateEventThreadId(db, pastEvent.id, 'thread-1');
+    const interaction = { guildId: 'guild-1', reply: jest.fn(async () => {}) };
+    const now = new Date('2026-07-12T21:00:00+08:00');
+
+    await execute(interaction, db, now);
+
+    expect(interaction.reply).toHaveBeenCalledWith({ content: '目前沒有進行中的揪團', ephemeral: true });
+  });
+
+  test('still includes an event whose start time has not yet arrived', async () => {
+    const db = initDb(':memory:');
+    const upcomingEvent = makeEvent(db, { messageId: 'message-1', startTime: '7/12 20:00' });
+    updateEventThreadId(db, upcomingEvent.id, 'thread-1');
+    const interaction = { guildId: 'guild-1', reply: jest.fn(async () => {}) };
+    const now = new Date('2026-07-12T19:00:00+08:00');
+
+    await execute(interaction, db, now);
+
+    const description = interaction.reply.mock.calls[0][0].embeds[0].data.description;
+    expect(description).toContain('週三夜間團');
   });
 
   test('excludes events from a different guild', async () => {
