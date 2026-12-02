@@ -2,11 +2,11 @@ const {
   ModalBuilder,
   LabelBuilder,
   StringSelectMenuBuilder,
-  ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
 } = require('discord.js');
 const { WEEKDAY_CHARS } = require('../start-time');
+const { chunkIntoActionRows } = require('../components');
 
 const SESSION_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 14];
 const SESSION_BUTTONS_PER_ROW = 5;
@@ -74,11 +74,7 @@ function buildSessionButtonRow(title) {
       .setStyle(ButtonStyle.Secondary),
   );
 
-  const rows = [];
-  for (let i = 0; i < buttons.length; i += SESSION_BUTTONS_PER_ROW) {
-    rows.push(new ActionRowBuilder().addComponents(buttons.slice(i, i + SESSION_BUTTONS_PER_ROW)));
-  }
-  return rows;
+  return chunkIntoActionRows(buttons, SESSION_BUTTONS_PER_ROW);
 }
 
 async function handleTitleChoiceButton(interaction) {

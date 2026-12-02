@@ -47,20 +47,26 @@ function createVerificationMessageHandler(channelId, roleId, verifiedRoleId) {
     }
 
     console.log(`[verification] matched, gameName=${parsed.gameName}, member=${member.id}`);
-    await member.roles
-      .remove(roleId)
-      .then(() => console.log(`[verification] removed role ${roleId} from ${member.id}`))
-      .catch((error) => console.error(`[verification] failed to remove role from ${member.id}:`, error));
-    if (verifiedRoleId) {
-      await member.roles
-        .add(verifiedRoleId)
-        .then(() => console.log(`[verification] added role ${verifiedRoleId} to ${member.id}`))
-        .catch((error) => console.error(`[verification] failed to add role ${verifiedRoleId} to ${member.id}:`, error));
-    }
-    await member
-      .setNickname(parsed.gameName)
-      .then(() => console.log(`[verification] set nickname for ${member.id} to ${parsed.gameName}`))
-      .catch((error) => console.error(`[verification] failed to set nickname for ${member.id}:`, error));
+
+    // Three independent updates on the same member — none depends on the
+    // others' result, so they run concurrently instead of three sequential
+    // round-trips.
+    await Promise.all([
+      member.roles
+        .remove(roleId)
+        .then(() => console.log(`[verification] removed role ${roleId} from ${member.id}`))
+        .catch((error) => console.error(`[verification] failed to remove role from ${member.id}:`, error)),
+      verifiedRoleId
+        ? member.roles
+            .add(verifiedRoleId)
+            .then(() => console.log(`[verification] added role ${verifiedRoleId} to ${member.id}`))
+            .catch((error) => console.error(`[verification] failed to add role ${verifiedRoleId} to ${member.id}:`, error))
+        : Promise.resolve(),
+      member
+        .setNickname(parsed.gameName)
+        .then(() => console.log(`[verification] set nickname for ${member.id} to ${parsed.gameName}`))
+        .catch((error) => console.error(`[verification] failed to set nickname for ${member.id}:`, error)),
+    ]);
   };
 }
 

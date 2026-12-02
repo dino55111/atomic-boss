@@ -9,4 +9,18 @@ function isAlreadyGoneError(error) {
   return ALREADY_GONE_CODES.has(error.code);
 }
 
-module.exports = { ALREADY_GONE_CODES, isAlreadyGoneError };
+// Runs a Discord call and swallows it if the target turned out to already be
+// gone (deleted by hand, or a previous operation got partway through before
+// failing) — the caller's goal was for it to not be there, which is already
+// met, so this is a no-op success rather than a failure to recover from.
+async function ignoreIfAlreadyGone(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    if (!isAlreadyGoneError(error)) {
+      throw error;
+    }
+  }
+}
+
+module.exports = { ALREADY_GONE_CODES, isAlreadyGoneError, ignoreIfAlreadyGone };

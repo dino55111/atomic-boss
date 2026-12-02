@@ -1,4 +1,5 @@
-const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { SlashCommandBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { chunkIntoActionRows } = require('../components');
 
 const TITLE_CAPACITIES = {
   普拉: 6,
@@ -56,11 +57,7 @@ function buildTitleButtonRows() {
       .setStyle(ButtonStyle.Secondary),
   );
 
-  const rows = [];
-  for (let i = 0; i < buttons.length; i += BUTTONS_PER_ROW) {
-    rows.push(new ActionRowBuilder().addComponents(buttons.slice(i, i + BUTTONS_PER_ROW)));
-  }
-  return rows;
+  return chunkIntoActionRows(buttons, BUTTONS_PER_ROW);
 }
 
 async function execute(interaction) {

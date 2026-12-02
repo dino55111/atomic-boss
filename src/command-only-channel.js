@@ -1,3 +1,5 @@
+const { scheduleDelete } = require('./schedule');
+
 // Plain chat clutters the announcement channel and there's no Discord
 // permission combo that blocks typing while still allowing slash commands
 // (Discord ties both to the Send Messages permission) — button/select
@@ -21,11 +23,7 @@ function createMessageCreateHandler(commandOnlyChannelId) {
       .catch(() => {});
 
     if (reminder) {
-      // unref() so this pending timer never keeps the process (or a test
-      // runner) alive on its own.
-      setTimeout(() => {
-        reminder.delete().catch(() => {});
-      }, REMINDER_TTL_MS).unref();
+      scheduleDelete(() => reminder.delete(), REMINDER_TTL_MS);
     }
   };
 }

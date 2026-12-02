@@ -25,4 +25,14 @@ async function tryAcknowledgeKeepMessage(interaction) {
   }
 }
 
-module.exports = { tryAcknowledgeAndDeleteReply, tryAcknowledgeKeepMessage };
+// A stale/failed ack means there's no interaction token left to follow up
+// with, so callers that still want to tell the user something (when they
+// could ack) collapse their `if (acked) { await interaction.followUp(...) }`
+// guard down to this one call.
+async function followUpIfAcked(interaction, acked, content) {
+  if (acked) {
+    await interaction.followUp({ content, ephemeral: true });
+  }
+}
+
+module.exports = { tryAcknowledgeAndDeleteReply, tryAcknowledgeKeepMessage, followUpIfAcked };

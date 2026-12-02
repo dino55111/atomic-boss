@@ -23,6 +23,33 @@ function createInteractionHandler({
   handleCancelEventAbortButton,
   handlePostCreatePublishButton,
 }) {
+  // Built once per handler instance (not per interaction) so adding a new
+  // button only means adding one entry here instead of another `if` line.
+  const buttonHandlers = {
+    signup: (interaction) => handleSignupButton(interaction),
+    'class-choice': (interaction) => handleClassChoiceButton(interaction),
+    'title-choice': (interaction) => handleTitleChoiceButton(interaction),
+    'session-choice': (interaction) => handleSessionChoiceButton(interaction),
+    cancel: (interaction) => handleCancelButton(interaction, db),
+    'cancel-select': (interaction) => handleCancelSelectButton(interaction, db),
+    assist: (interaction) => handleAssistButton(interaction),
+    'assist-external': (interaction) => handleAssistExternalButton(interaction),
+    'assist-class-choice': (interaction) => handleAssistClassChoiceButton(interaction),
+    'assist-remove': (interaction) => handleAssistRemoveButton(interaction, db),
+    'edit-time': (interaction) => handleEditTimeButton(interaction, db),
+    'cancel-event': (interaction) => handleCancelEventButton(interaction, db),
+    'cancel-event-confirm': (interaction) => handleCancelEventConfirmButton(interaction, db),
+    'cancel-event-abort': (interaction) => handleCancelEventAbortButton(interaction),
+    'postcreate-publish': (interaction) => handlePostCreatePublishButton(interaction, db),
+  };
+
+  const modalHandlers = {
+    'create-event-modal:': (interaction) => handleCreateEventModal(interaction, db),
+    'join-modal:': (interaction) => handleJoinModal(interaction, db),
+    'assist-join-modal:': (interaction) => handleAssistJoinModal(interaction, db),
+    'edit-time-modal:': (interaction) => handleEditTimeModal(interaction, db),
+  };
+
   return async function handleInteraction(interaction) {
     if (interaction.isChatInputCommand()) {
       const command = commands.get(interaction.commandName);
@@ -44,40 +71,14 @@ function createInteractionHandler({
 
     if (interaction.isButton()) {
       const [action] = interaction.customId.split(':');
-      if (action === 'signup') await handleSignupButton(interaction);
-      if (action === 'class-choice') await handleClassChoiceButton(interaction);
-      if (action === 'title-choice') await handleTitleChoiceButton(interaction);
-      if (action === 'session-choice') await handleSessionChoiceButton(interaction);
-      if (action === 'cancel') await handleCancelButton(interaction, db);
-      if (action === 'cancel-select') await handleCancelSelectButton(interaction, db);
-      if (action === 'assist') await handleAssistButton(interaction);
-      if (action === 'assist-external') await handleAssistExternalButton(interaction);
-      if (action === 'assist-class-choice') await handleAssistClassChoiceButton(interaction);
-      if (action === 'assist-remove') await handleAssistRemoveButton(interaction, db);
-      if (action === 'edit-time') await handleEditTimeButton(interaction, db);
-      if (action === 'cancel-event') await handleCancelEventButton(interaction, db);
-      if (action === 'cancel-event-confirm') await handleCancelEventConfirmButton(interaction, db);
-      if (action === 'cancel-event-abort') await handleCancelEventAbortButton(interaction);
-      if (action === 'postcreate-publish') await handlePostCreatePublishButton(interaction, db);
+      const handler = buttonHandlers[action];
+      if (handler) await handler(interaction);
       return;
     }
 
     if (interaction.isModalSubmit()) {
-      if (interaction.customId.startsWith('create-event-modal:')) {
-        await handleCreateEventModal(interaction, db);
-        return;
-      }
-      if (interaction.customId.startsWith('join-modal:')) {
-        await handleJoinModal(interaction, db);
-        return;
-      }
-      if (interaction.customId.startsWith('assist-join-modal:')) {
-        await handleAssistJoinModal(interaction, db);
-        return;
-      }
-      if (interaction.customId.startsWith('edit-time-modal:')) {
-        await handleEditTimeModal(interaction, db);
-      }
+      const prefix = Object.keys(modalHandlers).find((p) => interaction.customId.startsWith(p));
+      if (prefix) await modalHandlers[prefix](interaction);
     }
   };
 }

@@ -7,7 +7,8 @@ const {
   ADD_SIGNUP_DUPLICATE,
 } = require('../db/db');
 const { updateEventAnnouncement } = require('../embeds/event-embed');
-const { tryAcknowledgeAndDeleteReply } = require('./ack');
+const { tryAcknowledgeAndDeleteReply, followUpIfAcked } = require('./ack');
+const { NOT_FOUND_MESSAGE } = require('../messages');
 
 // An optional TextInput left blank is omitted from the modal submission
 // entirely, so ModalSubmitFields#getTextInputValue throws for it instead
@@ -32,9 +33,7 @@ async function handleJoinModal(interaction, db) {
   const acked = await tryAcknowledgeAndDeleteReply(interaction);
 
   if (!event) {
-    if (acked) {
-      await interaction.followUp({ content: '找不到這個揪團，可能已經被刪除了', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, NOT_FOUND_MESSAGE);
     return;
   }
 
@@ -43,9 +42,7 @@ async function handleJoinModal(interaction, db) {
   const note = getOptionalTextInputValue(interaction.fields, 'note');
 
   if (!isValidLevel(level)) {
-    if (acked) {
-      await interaction.followUp({ content: '等級請輸入 1~200 之間的數字', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '等級請輸入 1~200 之間的數字');
     return;
   }
 
@@ -71,17 +68,19 @@ async function handleJoinModal(interaction, db) {
     return;
   }
   if (result === ADD_SIGNUP_FULL) {
-    if (acked) {
-      await interaction.followUp({ content: '已經額滿了', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '已經額滿了');
     return;
   }
 
   const signups = getSignups(db, event.id);
-  await updateEventAnnouncement(interaction.client, event, signups);
-
   const noteSegment = note ? `／備註：${note}` : '';
-  const thread = await interaction.client.channels.fetch(event.thread_id);
+
+  // The announcement edit (channel + thread copy) and the thread's signup
+  // notice are independent targets, so they run concurrently.
+  const [, thread] = await Promise.all([
+    updateEventAnnouncement(interaction.client, event, signups),
+    interaction.client.channels.fetch(event.thread_id),
+  ]);
   await thread.send({
     content: `<@${interaction.user.id}> 已報名（職業：${className}／等級：${level}／ID：${gameId}${noteSegment}）`,
     allowedMentions: { users: [interaction.user.id] },

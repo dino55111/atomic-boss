@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getActiveEventsWithSignupCounts } = require('../db/db');
 const { resolveEventStartDateTime } = require('../reminders');
+const { scheduleDelete } = require('../schedule');
 
 const data = new SlashCommandBuilder()
   .setName('list')
@@ -34,11 +35,7 @@ async function execute(interaction, db, now = new Date()) {
     await interaction.reply({ embeds: [new EmbedBuilder().setDescription(description)], ephemeral: true });
   }
 
-  // unref() so this pending timer never keeps the process (or a test
-  // runner) alive on its own.
-  setTimeout(() => {
-    interaction.deleteReply().catch(() => {});
-  }, LIST_REPLY_TTL_MS).unref();
+  scheduleDelete(() => interaction.deleteReply(), LIST_REPLY_TTL_MS);
 }
 
 module.exports = { data, execute, buildEventLine, LIST_REPLY_TTL_MS };

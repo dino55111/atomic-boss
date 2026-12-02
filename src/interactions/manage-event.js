@@ -10,13 +10,12 @@ const { getEventById, getSignups, updateEventStartTime, markEventCleaned, markEv
 const { updateEventAnnouncement } = require('../embeds/event-embed');
 const { isValidStartTime, isFutureStartTime } = require('./create-event-modal');
 const { buildDateOptions, HOUR_OPTIONS, MINUTE_OPTIONS } = require('./title-choice-button');
-const { tryAcknowledgeKeepMessage } = require('./ack');
-const { buildMentionSegment } = require('../reminders');
+const { tryAcknowledgeKeepMessage, followUpIfAcked } = require('./ack');
+const { buildMentionSegment, mentionableUserIds } = require('../reminders');
 const { deleteIfPresent } = require('../cleanup');
-const { isAlreadyGoneError } = require('../discord-errors');
+const { ignoreIfAlreadyGone } = require('../discord-errors');
 const { formatStartTimeWithWeekday } = require('../start-time');
-
-const NOT_FOUND_MESSAGE = '找不到這個揪團，可能已經被刪除了';
+const { NOT_FOUND_MESSAGE } = require('../messages');
 
 async function requireCreator(interaction, event) {
   if (interaction.user.id !== event.creator_id) {
@@ -92,20 +91,17 @@ async function handleEditTimeButton(interaction, db) {
 async function notifyThreadOfNewTime(client, event, startTime, signups, now) {
   if (!event.thread_id) return;
 
-  try {
+  await ignoreIfAlreadyGone(async () => {
     const thread = await client.channels.fetch(event.thread_id);
     const displayStartTime = formatStartTimeWithWeekday(startTime, now);
     await thread.setName(`${displayStartTime} ${event.title} ${event.session}場`.slice(0, 100));
 
     const mentions = signups.map(buildMentionSegment).join(' ');
-    const mentionableUserIds = signups.filter((s) => !s.is_external).map((s) => s.user_id);
     await thread.send({
       content: `⏰ 開團時間已改為 ${displayStartTime}，已報名的人請留意：${mentions || '（目前尚無人報名）'}`,
-      allowedMentions: { users: mentionableUserIds },
+      allowedMentions: { users: mentionableUserIds(signups) },
     });
-  } catch (error) {
-    if (!isAlreadyGoneError(error)) throw error;
-  }
+  });
 }
 
 async function handleEditTimeModal(interaction, db, now = new Date()) {
@@ -121,37 +117,33 @@ async function handleEditTimeModal(interaction, db, now = new Date()) {
   const acked = await tryAcknowledgeKeepMessage(interaction);
 
   if (!isValidStartTime(startTime)) {
-    if (acked) {
-      await interaction.followUp({ content: '時間格式錯誤，請重新點選「⏰ 改時間」設定', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '時間格式錯誤，請重新點選「⏰ 改時間」設定');
     return;
   }
 
   if (!isFutureStartTime(startTime, now)) {
-    if (acked) {
-      await interaction.followUp({ content: '所選時間已經過去，請重新點選「⏰ 改時間」選擇之後的時間', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '所選時間已經過去，請重新點選「⏰ 改時間」選擇之後的時間');
     return;
   }
 
   const event = getEventById(db, eventId);
   if (!event) {
-    if (acked) {
-      await interaction.followUp({ content: NOT_FOUND_MESSAGE, ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, NOT_FOUND_MESSAGE);
     return;
   }
 
   updateEventStartTime(db, event.id, startTime);
-  const updatedEvent = getEventById(db, event.id);
+  const updatedEvent = { ...event, start_time: startTime, reminded_at: null };
   const signups = getSignups(db, event.id);
 
-  await updateEventAnnouncement(interaction.client, updatedEvent, signups);
-  await notifyThreadOfNewTime(interaction.client, event, startTime, signups, now);
+  // The announcement edit and the thread's own rename+notification are
+  // independent targets, so they run concurrently.
+  await Promise.all([
+    updateEventAnnouncement(interaction.client, updatedEvent, signups),
+    notifyThreadOfNewTime(interaction.client, event, startTime, signups, now),
+  ]);
 
-  if (acked) {
-    await interaction.followUp({ content: '已更新時間', ephemeral: true });
-  }
+  await followUpIfAcked(interaction, acked, '已更新時間');
 }
 
 function buildCancelConfirmRow(eventId) {
@@ -193,17 +185,14 @@ async function handleCancelEventAbortButton(interaction) {
 async function notifyThreadOfCancellation(client, event, signups) {
   if (!event.thread_id) return;
 
-  try {
+  await ignoreIfAlreadyGone(async () => {
     const thread = await client.channels.fetch(event.thread_id);
     const mentions = signups.map(buildMentionSegment).join(' ');
-    const mentionableUserIds = signups.filter((s) => !s.is_external).map((s) => s.user_id);
     await thread.send({
       content: `本次揪團已由團主取消${mentions ? `，已報名的人請留意：${mentions}` : ''}`,
-      allowedMentions: { users: mentionableUserIds },
+      allowedMentions: { users: mentionableUserIds(signups) },
     });
-  } catch (error) {
-    if (!isAlreadyGoneError(error)) throw error;
-  }
+  });
 }
 
 // The creator already confirmed an irreversible cancellation, so from here
@@ -231,19 +220,23 @@ async function handleCancelEventConfirmButton(interaction, db) {
   if (!event) return;
 
   const signups = getSignups(db, event.id);
-  await logAndContinue(
-    () => notifyThreadOfCancellation(interaction.client, event, signups),
-    'notify the thread of cancellation',
-    event.id,
-  );
 
-  await logAndContinue(async () => {
-    await deleteIfPresent(async () => {
-      const channel = await interaction.client.channels.fetch(event.channel_id);
-      const message = await channel.messages.fetch(event.message_id);
-      await message.delete();
-    });
-  }, 'delete the announcement message', event.id);
+  // Notifying the thread and deleting the announcement message are
+  // independent targets, so they run concurrently.
+  await Promise.all([
+    logAndContinue(
+      () => notifyThreadOfCancellation(interaction.client, event, signups),
+      'notify the thread of cancellation',
+      event.id,
+    ),
+    logAndContinue(async () => {
+      await deleteIfPresent(async () => {
+        const channel = await interaction.client.channels.fetch(event.channel_id);
+        const message = await channel.messages.fetch(event.message_id);
+        await message.delete();
+      });
+    }, 'delete the announcement message', event.id),
+  ]);
 
   if (event.thread_id) {
     await logAndContinue(async () => {

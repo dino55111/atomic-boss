@@ -2,42 +2,39 @@ const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
 
+// Shared "add column if missing" check behind each per-table/per-column
+// migration below, so each of them is just its own list of [name, ddl] pairs
+// instead of separately re-deriving the same table_info-then-ALTER logic.
+function ensureColumns(db, table, columns) {
+  const existing = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((col) => col.name));
+  for (const [name, ddl] of columns) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
+    }
+  }
+}
+
 function migrateSignupsTable(db) {
-  const columns = db.prepare('PRAGMA table_info(signups)').all().map((col) => col.name);
-  if (!columns.includes('added_by_user_id')) {
-    db.exec('ALTER TABLE signups ADD COLUMN added_by_user_id TEXT');
-  }
-  if (!columns.includes('is_external')) {
-    db.exec('ALTER TABLE signups ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0');
-  }
+  ensureColumns(db, 'signups', [
+    ['added_by_user_id', 'TEXT'],
+    ['is_external', 'INTEGER NOT NULL DEFAULT 0'],
+  ]);
 }
 
 function migrateEventsTable(db) {
-  const columns = db.prepare('PRAGMA table_info(events)').all().map((col) => col.name);
-  if (!columns.includes('session')) {
-    db.exec('ALTER TABLE events ADD COLUMN session INTEGER NOT NULL DEFAULT 1');
-  }
+  ensureColumns(db, 'events', [['session', 'INTEGER NOT NULL DEFAULT 1']]);
 }
 
 function migrateRemindersColumn(db) {
-  const columns = db.prepare('PRAGMA table_info(events)').all().map((col) => col.name);
-  if (!columns.includes('reminded_at')) {
-    db.exec('ALTER TABLE events ADD COLUMN reminded_at TEXT');
-  }
+  ensureColumns(db, 'events', [['reminded_at', 'TEXT']]);
 }
 
 function migrateCleanupColumn(db) {
-  const columns = db.prepare('PRAGMA table_info(events)').all().map((col) => col.name);
-  if (!columns.includes('cleaned_at')) {
-    db.exec('ALTER TABLE events ADD COLUMN cleaned_at TEXT');
-  }
+  ensureColumns(db, 'events', [['cleaned_at', 'TEXT']]);
 }
 
 function migrateThreadMessageIdColumn(db) {
-  const columns = db.prepare('PRAGMA table_info(events)').all().map((col) => col.name);
-  if (!columns.includes('thread_message_id')) {
-    db.exec('ALTER TABLE events ADD COLUMN thread_message_id TEXT');
-  }
+  ensureColumns(db, 'events', [['thread_message_id', 'TEXT']]);
 }
 
 function initDb(dbPath) {
@@ -63,10 +60,6 @@ function createEvent(db, { guildId, channelId, messageId, title, capacity, sessi
 
 function getEventById(db, id) {
   return db.prepare('SELECT * FROM events WHERE id = ?').get(id);
-}
-
-function getEventByMessageId(db, messageId) {
-  return db.prepare('SELECT * FROM events WHERE message_id = ?').get(messageId);
 }
 
 function updateEventMessageId(db, eventId, messageId) {
@@ -132,6 +125,10 @@ function hasSignedUp(db, eventId, userId) {
   return !!db.prepare('SELECT 1 FROM signups WHERE event_id = ? AND user_id = ?').get(eventId, userId);
 }
 
+function isEventFull(event, signupCount) {
+  return signupCount >= event.capacity;
+}
+
 const ADD_SIGNUP_OK = 'OK';
 const ADD_SIGNUP_FULL = 'FULL';
 const ADD_SIGNUP_DUPLICATE = 'DUPLICATE';
@@ -150,7 +147,7 @@ function addSignup(db, event, {
     if (hasSignedUp(db, event.id, userId)) {
       return ADD_SIGNUP_DUPLICATE;
     }
-    if (countSignups(db, event.id) >= event.capacity) {
+    if (isEventFull(event, countSignups(db, event.id))) {
       return ADD_SIGNUP_FULL;
     }
     db.prepare(`
@@ -176,11 +173,6 @@ function addSignup(db, event, {
 const REMOVE_SIGNUP_OK = 'OK';
 const REMOVE_SIGNUP_NOT_FOUND = 'NOT_FOUND';
 
-function removeSignup(db, eventId, userId) {
-  const info = db.prepare('DELETE FROM signups WHERE event_id = ? AND user_id = ?').run(eventId, userId);
-  return info.changes > 0 ? REMOVE_SIGNUP_OK : REMOVE_SIGNUP_NOT_FOUND;
-}
-
 function getSignupById(db, id) {
   return db.prepare('SELECT * FROM signups WHERE id = ?').get(id);
 }
@@ -205,7 +197,6 @@ module.exports = {
   getActiveEventsByGuild,
   getActiveEventsWithSignupCounts,
   getEventById,
-  getEventByMessageId,
   updateEventMessageId,
   updateEventThreadId,
   updateEventThreadMessageId,
@@ -217,8 +208,8 @@ module.exports = {
   getSignups,
   countSignups,
   hasSignedUp,
+  isEventFull,
   addSignup,
-  removeSignup,
   getSignupById,
   getSignupByEventAndUser,
   removeSignupById,

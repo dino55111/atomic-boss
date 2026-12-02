@@ -13,6 +13,8 @@ const {
   removeSignupById,
 } = require('../db/db');
 const { updateEventAnnouncement } = require('../embeds/event-embed');
+const { chunkIntoActionRows } = require('../components');
+const { NOT_FOUND_MESSAGE } = require('../messages');
 
 const CLASS_OPTIONS = [
   '冰雷', '火毒', '主教', '箭神', '神射手', '暗影神偷',
@@ -51,11 +53,7 @@ function buildClassButtonRowsForCustomIds(customIdForClass) {
       : button.setEmoji(emoji).setLabel(className);
   });
 
-  const rows = [];
-  for (let i = 0; i < buttons.length; i += CLASS_BUTTONS_PER_ROW) {
-    rows.push(new ActionRowBuilder().addComponents(buttons.slice(i, i + CLASS_BUTTONS_PER_ROW)));
-  }
-  return rows;
+  return chunkIntoActionRows(buttons, CLASS_BUTTONS_PER_ROW);
 }
 
 function buildClassButtonRows(eventId) {
@@ -149,25 +147,25 @@ async function buildCancelChoiceRows(eventId, candidates, guild) {
       .setStyle(ButtonStyle.Secondary);
   }));
 
-  const rows = [];
-  for (let i = 0; i < buttons.length; i += CANCEL_BUTTONS_PER_ROW) {
-    rows.push(new ActionRowBuilder().addComponents(buttons.slice(i, i + CANCEL_BUTTONS_PER_ROW)));
-  }
-  return rows;
+  return chunkIntoActionRows(buttons, CANCEL_BUTTONS_PER_ROW);
 }
 
 async function applyCancellation(interaction, db, event, signup) {
   removeSignupById(db, signup.id);
 
   const signups = getSignups(db, event.id);
-  await updateEventAnnouncement(interaction.client, event, signups);
-
   const nameSegment = signup.is_external ? `**${signup.display_name}**` : `<@${signup.user_id}>`;
   const assistSegment = interaction.user.id === signup.user_id ? '' : `（由 <@${interaction.user.id}> 代為取消）`;
-  const thread = await interaction.client.channels.fetch(event.thread_id);
   // Discord rejects allowed_mentions.users containing a duplicate id, which
   // happens whenever the canceller is cancelling their own signup.
   const mentionableUserIds = [...new Set([signup.user_id, interaction.user.id])];
+
+  // The announcement edit (channel + thread copy) and the thread's
+  // cancellation notice are independent targets, so they run concurrently.
+  const [, thread] = await Promise.all([
+    updateEventAnnouncement(interaction.client, event, signups),
+    interaction.client.channels.fetch(event.thread_id),
+  ]);
   await thread.send({
     content: `${nameSegment} 已取消報名${assistSegment}`,
     allowedMentions: { users: mentionableUserIds },
@@ -188,7 +186,7 @@ async function handleCancelButton(interaction, db) {
   const event = getEventById(db, eventId);
 
   if (!event) {
-    await interaction.reply({ content: '找不到這個揪團，可能已經被刪除了', ephemeral: true });
+    await interaction.reply({ content: NOT_FOUND_MESSAGE, ephemeral: true });
     return;
   }
 

@@ -9,7 +9,6 @@ const {
   createEvent,
   getActiveEventsByGuild,
   getEventById,
-  getEventByMessageId,
   updateEventMessageId,
   updateEventThreadId,
   updateEventThreadMessageId,
@@ -21,8 +20,8 @@ const {
   getSignups,
   countSignups,
   hasSignedUp,
+  isEventFull,
   addSignup,
-  removeSignup,
   getSignupById,
   getSignupByEventAndUser,
   removeSignupById,
@@ -55,12 +54,6 @@ describe('db', () => {
     const db = makeTestDb();
     const event = makeTestEvent(db);
     expect(getEventById(db, event.id)).toMatchObject({ title: '揪團測試', capacity: 2 });
-  });
-
-  test('getEventByMessageId finds event by message id', () => {
-    const db = makeTestDb();
-    const event = makeTestEvent(db);
-    expect(getEventByMessageId(db, 'message-1').id).toBe(event.id);
   });
 
   test('updateEventMessageId updates the stored message id', () => {
@@ -125,20 +118,9 @@ describe('db', () => {
     expect(countSignups(db, event.id)).toBe(1);
   });
 
-  test('removeSignup removes an existing signup', () => {
-    const db = makeTestDb();
-    const event = makeTestEvent(db);
-    addSignup(db, event, { userId: 'user-1', displayName: 'Alice', className: '戰士', level: '70', gameId: 'alice#1' });
-    const result = removeSignup(db, event.id, 'user-1');
-    expect(result).toBe(REMOVE_SIGNUP_OK);
-    expect(countSignups(db, event.id)).toBe(0);
-  });
-
-  test('removeSignup returns NOT_FOUND when the user never signed up', () => {
-    const db = makeTestDb();
-    const event = makeTestEvent(db);
-    const result = removeSignup(db, event.id, 'user-1');
-    expect(result).toBe(REMOVE_SIGNUP_NOT_FOUND);
+  test('isEventFull compares signup count against capacity', () => {
+    expect(isEventFull({ capacity: 2 }, 2)).toBe(true);
+    expect(isEventFull({ capacity: 2 }, 1)).toBe(false);
   });
 
   test('getSignups returns signups ordered by signup time', () => {

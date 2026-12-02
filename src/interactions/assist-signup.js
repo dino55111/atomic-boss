@@ -19,9 +19,10 @@ const {
   ADD_SIGNUP_DUPLICATE,
 } = require('../db/db');
 const { updateEventAnnouncement } = require('../embeds/event-embed');
-const { tryAcknowledgeAndDeleteReply, tryAcknowledgeKeepMessage } = require('./ack');
+const { tryAcknowledgeAndDeleteReply, tryAcknowledgeKeepMessage, followUpIfAcked } = require('./ack');
 const { getOptionalTextInputValue, isValidLevel } = require('./join-modal');
 const { buildClassButtonRowsForCustomIds, resolveCancelButtonName } = require('./signup-button');
+const { NOT_FOUND_MESSAGE } = require('../messages');
 
 const EXTERNAL_TARGET = 'external';
 const POSTCREATE_FLOW = 'postcreate';
@@ -246,9 +247,7 @@ async function handleAssistJoinModal(interaction, db) {
     : await tryAcknowledgeAndDeleteReply(interaction);
 
   if (!event) {
-    if (acked) {
-      await interaction.followUp({ content: '找不到這個揪團，可能已經被刪除了', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, NOT_FOUND_MESSAGE);
     return;
   }
 
@@ -257,9 +256,7 @@ async function handleAssistJoinModal(interaction, db) {
   const note = getOptionalTextInputValue(interaction.fields, 'note');
 
   if (!isValidLevel(level)) {
-    if (acked) {
-      await interaction.followUp({ content: '等級請輸入 1~200 之間的數字', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '等級請輸入 1~200 之間的數字');
     return;
   }
 
@@ -284,9 +281,7 @@ async function handleAssistJoinModal(interaction, db) {
     return;
   }
   if (result === ADD_SIGNUP_FULL) {
-    if (acked) {
-      await interaction.followUp({ content: '已經額滿了', ephemeral: true });
-    }
+    await followUpIfAcked(interaction, acked, '已經額滿了');
     return;
   }
 
@@ -296,14 +291,18 @@ async function handleAssistJoinModal(interaction, db) {
   // announcement message or thread yet to update/notify — the roster just
   // accumulates in the DB and shows up fully formed once it's posted.
   if (event.thread_id) {
-    await updateEventAnnouncement(interaction.client, event, signups);
-
     const nameSegment = isExternal ? `**${displayName}**` : `<@${userId}>`;
     const noteSegment = note ? `／備註：${note}` : '';
-    const thread = await interaction.client.channels.fetch(event.thread_id);
     // Discord rejects allowed_mentions.users containing a duplicate id, which
     // happens if a helper picks themselves as the assist target.
     const mentionableUserIds = isExternal ? [interaction.user.id] : [...new Set([userId, interaction.user.id])];
+
+    // The announcement edit (channel + thread copy) and the thread's signup
+    // notice are independent targets, so they run concurrently.
+    const [, thread] = await Promise.all([
+      updateEventAnnouncement(interaction.client, event, signups),
+      interaction.client.channels.fetch(event.thread_id),
+    ]);
     await thread.send({
       content: `${nameSegment} 已報名（職業：${className}／等級：${level}／ID：${gameId}${noteSegment}），由 <@${interaction.user.id}> 代為報名`,
       allowedMentions: { users: mentionableUserIds },

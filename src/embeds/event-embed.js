@@ -1,7 +1,8 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { TITLE_NOTES, TITLE_EMOJIS, TITLE_COLORS } = require('../commands/create-event');
 const { getComboSuggestion } = require('../combo-suggestions');
-const { isAlreadyGoneError } = require('../discord-errors');
+const { ignoreIfAlreadyGone } = require('../discord-errors');
+const { isEventFull } = require('../db/db');
 
 const DEFAULT_COLOR = 0x2ecc71;
 const FULL_COLOR = 0x7f8c8d;
@@ -32,7 +33,7 @@ function buildEventEmbed(event, signups) {
     { name: '名單', value: roster },
   ];
 
-  const isFull = signups.length >= event.capacity;
+  const isFull = isEventFull(event, signups.length);
   const color = isFull ? FULL_COLOR : (TITLE_COLORS[event.title] ?? DEFAULT_COLOR);
 
   return new EmbedBuilder()
@@ -42,7 +43,7 @@ function buildEventEmbed(event, signups) {
 }
 
 function buildActionRow(event, signupCount) {
-  const isFull = signupCount >= event.capacity;
+  const isFull = isEventFull(event, signupCount);
 
   const signupButton = new ButtonBuilder()
     .setCustomId(`signup:${event.id}`)
@@ -84,15 +85,7 @@ function buildManagementRow(eventId) {
 // Message (or Unknown Channel, if the whole channel is gone) — that's not a
 // bug the caller needs to recover from, just nothing left to update, so it's
 // swallowed here instead of aborting the signup/cancellation that triggered it.
-async function editIfPresent(fetchAndEdit) {
-  try {
-    await fetchAndEdit();
-  } catch (error) {
-    if (!isAlreadyGoneError(error)) {
-      throw error;
-    }
-  }
-}
+const editIfPresent = ignoreIfAlreadyGone;
 
 // The signup card's embed lives in the main-channel announcement; the event's
 // thread only gets a copy of the buttons (no embed — the main channel copy

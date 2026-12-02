@@ -18,44 +18,49 @@ function buildMentionSegment(signup) {
   return signup.is_external ? `**${signup.display_name}**` : `<@${signup.user_id}>`;
 }
 
+function mentionableUserIds(signups) {
+  return signups.filter((s) => !s.is_external).map((s) => s.user_id);
+}
+
+async function sendReminder(client, db, event, now, leadMs) {
+  try {
+    const startAt = resolveEventStartDateTime(event);
+    const msUntilStart = startAt.getTime() - now.getTime();
+
+    if (msUntilStart <= 0 || msUntilStart > leadMs) {
+      return;
+    }
+
+    const signups = getSignups(db, event.id);
+    if (signups.length === 0) {
+      return;
+    }
+
+    const mentions = signups.map(buildMentionSegment).join(' ');
+
+    const thread = await client.channels.fetch(event.thread_id);
+    await thread.send({
+      content: `⏰「${event.start_time} ${event.title} ${event.session}場」開始還有 1 小時，隊長請給集合頻道，已報名的人記得準時出席：${mentions}`,
+      allowedMentions: { users: mentionableUserIds(signups) },
+    });
+
+    markEventReminded(db, event.id, now.toISOString());
+  } catch (error) {
+    console.error(`Failed to send reminder for event ${event.id}:`, error);
+  }
+}
+
 async function checkAndSendReminders(client, db, now = new Date()) {
   const leadMs = REMINDER_LEAD_MINUTES * 60 * 1000;
   const pendingEvents = getEventsPendingReminder(db);
-
-  for (const event of pendingEvents) {
-    try {
-      const startAt = resolveEventStartDateTime(event);
-      const msUntilStart = startAt.getTime() - now.getTime();
-
-      if (msUntilStart <= 0 || msUntilStart > leadMs) {
-        continue;
-      }
-
-      const signups = getSignups(db, event.id);
-      if (signups.length === 0) {
-        continue;
-      }
-
-      const mentions = signups.map(buildMentionSegment).join(' ');
-      const mentionableUserIds = signups.filter((s) => !s.is_external).map((s) => s.user_id);
-
-      const thread = await client.channels.fetch(event.thread_id);
-      await thread.send({
-        content: `⏰「${event.start_time} ${event.title} ${event.session}場」開始還有 1 小時，隊長請給集合頻道，已報名的人記得準時出席：${mentions}`,
-        allowedMentions: { users: mentionableUserIds },
-      });
-
-      markEventReminded(db, event.id, now.toISOString());
-    } catch (error) {
-      console.error(`Failed to send reminder for event ${event.id}:`, error);
-    }
-  }
+  await Promise.all(pendingEvents.map((event) => sendReminder(client, db, event, now, leadMs)));
 }
 
 module.exports = {
   resolveEventStartDateTime,
   checkAndSendReminders,
   buildMentionSegment,
+  mentionableUserIds,
   REMINDER_LEAD_MINUTES,
   REMINDER_POLL_INTERVAL_MS,
 };

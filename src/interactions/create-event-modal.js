@@ -2,11 +2,10 @@ const { ThreadAutoArchiveDuration } = require('discord.js');
 const { createEvent, getEventById, getSignups, updateEventMessageId, updateEventThreadId, updateEventThreadMessageId } = require('../db/db');
 const { buildEventEmbed, buildActionRow, buildManagementRow } = require('../embeds/event-embed');
 const { TITLE_CAPACITIES } = require('../commands/create-event');
-const { tryAcknowledgeAndDeleteReply } = require('./ack');
+const { tryAcknowledgeAndDeleteReply, followUpIfAcked } = require('./ack');
 const { buildPostCreateAssistPromptRow } = require('./assist-signup');
 const { START_TIME_PATTERN, resolveStartDateTime, formatStartTimeWithWeekday } = require('../start-time');
-
-const NOT_FOUND_MESSAGE = '找不到這個揪團，可能已經被刪除了';
+const { NOT_FOUND_MESSAGE } = require('../messages');
 
 function isValidStartTime(rawStartTime) {
   const match = START_TIME_PATTERN.exec(rawStartTime);
@@ -87,22 +86,12 @@ async function handleCreateEventModal(interaction, db, now = new Date()) {
   const acked = await tryAcknowledgeAndDeleteReply(interaction);
 
   if (!isValidStartTime(startTime)) {
-    if (acked) {
-      await interaction.followUp({
-        content: '時間格式錯誤，請用「月/日 時:分」的格式重新使用 /boss 建立，例如 7/12 20:00',
-        ephemeral: true,
-      });
-    }
+    await followUpIfAcked(interaction, acked, '時間格式錯誤，請用「月/日 時:分」的格式重新使用 /boss 建立，例如 7/12 20:00');
     return;
   }
 
   if (!isFutureStartTime(startTime, now)) {
-    if (acked) {
-      await interaction.followUp({
-        content: '所選時間已經過去，請選擇現在之後的時間重新使用 /boss 建立',
-        ephemeral: true,
-      });
-    }
+    await followUpIfAcked(interaction, acked, '所選時間已經過去，請選擇現在之後的時間重新使用 /boss 建立');
     return;
   }
 
