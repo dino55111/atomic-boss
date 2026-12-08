@@ -34,7 +34,7 @@ describe('buildAssistTargetPickerRows', () => {
 describe('buildAssistClassButtonRows', () => {
   test('embeds the event id and target user id in each class button customId', () => {
     const rows = buildAssistClassButtonRows(42, 'user-9');
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     expect(rows[0].components[0].data.custom_id).toBe(`assist-class-choice:42:user-9:${CLASS_OPTIONS[0]}`);
   });
 

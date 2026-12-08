@@ -32,10 +32,11 @@ function makeClient(channelsById) {
 }
 
 describe('buildClassButtonRows', () => {
-  test('lays out all 12 class options across 3 rows of 4 buttons', () => {
+  test('lays out all 17 class options across 5 rows of up to 4 buttons', () => {
     const rows = buildClassButtonRows(42);
-    expect(rows).toHaveLength(3);
-    expect(rows.every((row) => row.components.length === 4)).toBe(true);
+    expect(rows).toHaveLength(5);
+    expect(rows.slice(0, -1).every((row) => row.components.length === 4)).toBe(true);
+    expect(rows.at(-1).components.length).toBe(1);
   });
 
   test('prefixes each unicode-emoji class label with its emoji, but keeps the customId as the plain class name', () => {
@@ -64,9 +65,9 @@ describe('buildClassButtonRows', () => {
 });
 
 describe('buildClassButtonRowsForCustomIds', () => {
-  test('builds the same 3x4 grid using a caller-supplied customId per class', () => {
+  test('builds the same 4-per-row grid using a caller-supplied customId per class', () => {
     const rows = buildClassButtonRowsForCustomIds((className) => `custom:${className}`);
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     expect(rows[0].components[0].data.custom_id).toBe(`custom:${CLASS_OPTIONS[0]}`);
   });
 });
@@ -100,7 +101,7 @@ describe('handleSignupButton', () => {
     expect(interaction.reply).toHaveBeenCalledTimes(1);
     const replyPayload = interaction.reply.mock.calls[0][0];
     expect(replyPayload.ephemeral).toBe(true);
-    expect(replyPayload.components).toHaveLength(3);
+    expect(replyPayload.components).toHaveLength(5);
     expect(replyPayload.components[0].components[0].data.custom_id).toBe(`class-choice:42:${CLASS_OPTIONS[0]}`);
   });
 });

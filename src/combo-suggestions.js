@@ -1,4 +1,4 @@
-const MAGE = ['冰雷', '火毒', '主教'];
+const MAGE = ['冰雷', '火毒', '主教', '烈焰'];
 
 const TITLE_COMBO_RULES = {
   普拉: [

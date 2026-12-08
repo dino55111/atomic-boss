@@ -19,6 +19,7 @@ const { NOT_FOUND_MESSAGE } = require('../messages');
 const CLASS_OPTIONS = [
   '冰雷', '火毒', '主教', '箭神', '神射手', '暗影神偷',
   '夜使者', '黑騎士', '聖騎士', '英雄', '槍神', '拳霸',
+  '聖魂', '破風', '烈焰', '閃雷', '暗夜',
 ];
 
 const CLASS_EMOJIS = {
@@ -34,6 +35,11 @@ const CLASS_EMOJIS = {
   英雄: '🦸',
   槍神: '🔱',
   拳霸: '👊',
+  聖魂: '👼',
+  破風: '💨',
+  烈焰: '🌋',
+  閃雷: '⚡',
+  暗夜: '🌙',
 };
 
 const CLASS_BUTTONS_PER_ROW = 4;
