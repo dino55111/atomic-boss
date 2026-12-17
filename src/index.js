@@ -34,6 +34,7 @@ const { checkAndSendReminders, REMINDER_POLL_INTERVAL_MS } = require('./reminder
 const { checkAndCleanupEvents, CLEANUP_POLL_INTERVAL_MS } = require('./cleanup');
 const { createMessageCreateHandler } = require('./command-only-channel');
 const { createGuildMemberAddHandler } = require('./welcome-member');
+const { handleRoleNickname } = require('./role-nickname');
 const { createVerificationMessageHandler } = require('./verification-message');
 
 // DB_PATH lets a deployment point the SQLite file at a mounted persistent
@@ -154,6 +155,9 @@ client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
 client.on(Events.GuildMemberAdd, (member) => {
   handleGuildMemberAdd(member).catch((error) => {
     console.error('Error sending welcome message:', error);
+  });
+  handleRoleNickname(member).catch((error) => {
+    console.error('Error setting role nickname:', error);
   });
 });
 
