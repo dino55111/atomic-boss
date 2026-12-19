@@ -72,6 +72,22 @@ describe('checkAndCleanupEvents', () => {
     expect(thread.delete).not.toHaveBeenCalled();
   });
 
+  test('marks a never-published event cleaned without calling Discord', async () => {
+    const db = initDb(':memory:');
+    const event = makeDueEvent(db, { messageId: 'pending' });
+    updateEventThreadId(db, event.id, null);
+    const now = new Date(2026, 6, 12, 22, 1);
+    // Discord rejects the placeholder id outright rather than as "unknown".
+    const invalidForm = Object.assign(new Error('Invalid Form Body'), { code: 50035 });
+    const channel = { messages: { fetch: jest.fn(async () => { throw invalidForm; }) } };
+    const client = { channels: { fetch: jest.fn(async () => channel) } };
+
+    await checkAndCleanupEvents(client, db, now);
+
+    expect(client.channels.fetch).not.toHaveBeenCalled();
+    expect(getEventById(db, event.id).cleaned_at).toBe(now.toISOString());
+  });
+
   test('treats an already-deleted announcement message as already cleaned up', async () => {
     const db = initDb(':memory:');
     const event = makeDueEvent(db);

@@ -186,7 +186,12 @@ function removeSignupById(db, id) {
   return info.changes > 0 ? REMOVE_SIGNUP_OK : REMOVE_SIGNUP_NOT_FOUND;
 }
 
+// events.message_id is NOT NULL, so an event that hasn't been posted to its
+// channel yet holds this placeholder until publishEvent records the real id.
+const UNPUBLISHED_MESSAGE_ID = 'pending';
+
 module.exports = {
+  UNPUBLISHED_MESSAGE_ID,
   initDb,
   migrateSignupsTable,
   migrateEventsTable,

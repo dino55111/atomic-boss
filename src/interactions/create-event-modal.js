@@ -1,5 +1,5 @@
 const { ThreadAutoArchiveDuration } = require('discord.js');
-const { createEvent, getEventById, getSignups, updateEventMessageId, updateEventThreadId, updateEventThreadMessageId } = require('../db/db');
+const { createEvent, getEventById, getSignups, updateEventMessageId, updateEventThreadId, updateEventThreadMessageId, UNPUBLISHED_MESSAGE_ID } = require('../db/db');
 const { buildEventEmbed, buildActionRow, buildManagementRow } = require('../embeds/event-embed');
 const { TITLE_CAPACITIES } = require('../commands/create-event');
 const { tryAcknowledgeAndDeleteReply, followUpIfAcked } = require('./ack');
@@ -98,7 +98,7 @@ async function handleCreateEventModal(interaction, db, now = new Date()) {
   const event = createEvent(db, {
     guildId: interaction.guildId,
     channelId: interaction.channelId,
-    messageId: 'pending',
+    messageId: UNPUBLISHED_MESSAGE_ID,
     title,
     capacity,
     session,

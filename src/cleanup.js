@@ -1,4 +1,4 @@
-const { getEventsPendingCleanup, markEventCleaned } = require('./db/db');
+const { getEventsPendingCleanup, markEventCleaned, UNPUBLISHED_MESSAGE_ID } = require('./db/db');
 const { resolveEventStartDateTime } = require('./reminders');
 const { ignoreIfAlreadyGone } = require('./discord-errors');
 
@@ -20,11 +20,16 @@ async function cleanupEvent(client, db, event, now) {
     }
 
     await Promise.all([
-      deleteIfPresent(async () => {
-        const channel = await client.channels.fetch(event.channel_id);
-        const message = await channel.messages.fetch(event.message_id);
-        await message.delete();
-      }),
+      // An event its creator never published has no announcement to delete,
+      // and Discord rejects the placeholder id as malformed (not "unknown"),
+      // which would otherwise fail and retry on every poll forever.
+      event.message_id === UNPUBLISHED_MESSAGE_ID
+        ? Promise.resolve()
+        : deleteIfPresent(async () => {
+            const channel = await client.channels.fetch(event.channel_id);
+            const message = await channel.messages.fetch(event.message_id);
+            await message.delete();
+          }),
       event.thread_id
         ? deleteIfPresent(async () => {
             const thread = await client.channels.fetch(event.thread_id);
