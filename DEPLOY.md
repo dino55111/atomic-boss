@@ -42,7 +42,7 @@
    ```
    沒設 `WELCOME_CHANNEL_ID` 的話這個功能就不會啟用。這個功能需要 Discord 的「Server Members Intent」特權意圖，記得先去 [Discord Developer Portal](https://discord.com/developers/applications) → 選你的機器人 → Bot 頁面 → 打開「SERVER MEMBERS INTENT」開關，否則 bot 會連線失敗。
 
-   「依身份組自動改暱稱」的功能（加入時帶有指定身份組的人，暱稱後面會加上 龍王／樹王／阿卡／蝴蝶）不需要設變數，身份組 id 寫在 `src/role-nickname.js`。bot 需要「管理暱稱」(Manage Nicknames) 權限，而且 bot 的身份組要排在這些身份組之上。
+   「依身份組自動改暱稱」的功能（加入時帶有指定身份組的人，暱稱後面會加上 龍王／困拉／樹王／阿卡／蝴蝶）不需要設變數，身份組 id 寫在 `src/role-nickname.js`。bot 需要「管理暱稱」(Manage Nicknames) 權限，而且 bot 的身份組要排在這些身份組之上。
 
 5. **部署**
    ```

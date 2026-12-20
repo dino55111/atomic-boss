@@ -2,6 +2,7 @@ const { buildRoleNickname, handleRoleNickname } = require('../src/role-nickname'
 
 const REQUIRED = '1479552714516988044';
 const DRAGON = '1583088509902786590';
+const KUNLA = '1583088563786878996';
 const TREE = '1583088613070209166';
 const AKA = '1583088680766279691';
 const BUTTERFLY = '1583088710797238413';
@@ -44,6 +45,7 @@ describe('handleRoleNickname', () => {
 
   test.each([
     [DRAGON, '小明 龍王'],
+    [KUNLA, '小明 困拉'],
     [TREE, '小明 樹王'],
     [AKA, '小明 阿卡'],
     [BUTTERFLY, '小明 蝴蝶'],
